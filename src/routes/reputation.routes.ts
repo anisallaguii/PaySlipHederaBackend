@@ -4,6 +4,17 @@ import { redis } from "../config/redis.js";
 
 export const reputationRouter = Router();
 
+reputationRouter.get("/freelancers/list", async (_req, res, next) => {
+  try {
+    const freelancers = await db.query(
+      "SELECT id, name, email, hedera_account_id FROM users WHERE role = 'freelancer' ORDER BY name ASC, id ASC"
+    );
+    return res.json(freelancers.rows);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 reputationRouter.get("/:freelancerId", async (req, res, next) => {
   try {
     const freelancerId = Number(req.params.freelancerId);

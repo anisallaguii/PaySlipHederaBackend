@@ -8,6 +8,7 @@ import { env } from "../config/env.js";
 export const authRouter = Router();
 
 const registerSchema = z.object({
+  name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(8),
   role: z.enum(["client", "freelancer"]),
@@ -19,8 +20,8 @@ authRouter.post("/register", async (req, res, next) => {
     const body = registerSchema.parse(req.body);
     const passwordHash = await bcrypt.hash(body.password, 10);
     const result = await db.query(
-      "INSERT INTO users (email, password_hash, role, hedera_account_id) VALUES ($1, $2, $3, $4) RETURNING id, email, role",
-      [body.email, passwordHash, body.role, body.hederaAccountId]
+      "INSERT INTO users (name, email, password_hash, role, hedera_account_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, role",
+      [body.name, body.email, passwordHash, body.role, body.hederaAccountId]
     );
     return res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -37,7 +38,7 @@ authRouter.post("/login", async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
     const result = await db.query(
-      "SELECT id, email, role, password_hash FROM users WHERE email = $1 LIMIT 1",
+      "SELECT id, name, email, role, password_hash FROM users WHERE email = $1 LIMIT 1",
       [body.email]
     );
     if (!result.rows.length) {
@@ -53,7 +54,7 @@ authRouter.post("/login", async (req, res, next) => {
     });
     return res.json({
       token,
-      user: { id: user.id, email: user.email, role: user.role }
+      user: { id: user.id, name: user.name, email: user.email, role: user.role }
     });
   } catch (error) {
     return next(error);
