@@ -12,7 +12,9 @@ const createJobSchema = z.object({
   title: z.string().min(3),
   description: z.string().min(10),
   amount: z.number().positive(),
-  currency: z.string().default("HBAR")
+  currency: z.string().default("HBAR"),
+  deadline: z.string().optional(),
+  milestonesCount: z.number().int().positive().optional()
 });
 
 jobsRouter.post("/", async (req: AuthedRequest, res, next) => {
@@ -21,9 +23,10 @@ jobsRouter.post("/", async (req: AuthedRequest, res, next) => {
       return res.status(403).json({ error: "Only clients can create jobs" });
     }
     const body = createJobSchema.parse(req.body);
+    const deadlineValue = body.deadline ? new Date(body.deadline) : null;
     const result = await db.query(
-      "INSERT INTO jobs (client_id, freelancer_id, title, description, amount, currency) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-      [req.user.userId, body.freelancerId, body.title, body.description, body.amount, body.currency]
+      "INSERT INTO jobs (client_id, freelancer_id, title, description, amount, currency, deadline, milestones_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+      [req.user.userId, body.freelancerId, body.title, body.description, body.amount, body.currency, deadlineValue, body.milestonesCount ?? null]
     );
     return res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -38,6 +41,9 @@ jobsRouter.post("/:jobId/fund", async (req: AuthedRequest, res, next) => {
     if (!job.rows.length) return res.status(404).json({ error: "Job not found" });
     const selected = job.rows[0];
     if (req.user?.userId !== selected.client_id) return res.status(403).json({ error: "Forbidden" });
+    if (selected.status !== "CREATED") {
+      return res.status(409).json({ error: `Only CREATED jobs can be funded. Current status: ${selected.status}` });
+    }
 
     const client = await db.query("SELECT hedera_account_id FROM users WHERE id = $1", [selected.client_id]);
     const protocolVaultId = process.env.HEDERA_OPERATOR_ID!;
@@ -60,6 +66,9 @@ jobsRouter.post("/:jobId/release", async (req: AuthedRequest, res, next) => {
     if (!job.rows.length) return res.status(404).json({ error: "Job not found" });
     const selected = job.rows[0];
     if (req.user?.userId !== selected.client_id) return res.status(403).json({ error: "Forbidden" });
+    if (selected.status !== "FUNDED") {
+      return res.status(409).json({ error: `Only FUNDED jobs can be released. Current status: ${selected.status}` });
+    }
 
     const freelancer = await db.query("SELECT hedera_account_id FROM users WHERE id = $1", [selected.freelancer_id]);
     const protocolVaultId = process.env.HEDERA_OPERATOR_ID!;
