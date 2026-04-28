@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import jwt from "jsonwebtoken";
+import type { SignOptions } from "jsonwebtoken";
 import { z } from "zod";
 import { db } from "../config/db.js";
 import { env } from "../config/env.js";
@@ -49,8 +50,11 @@ authRouter.post("/login", async (req, res, next) => {
     if (!ok) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
+    const signOptions: SignOptions = {
+      expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"]
+    };
     const token = jwt.sign({ userId: user.id, role: user.role }, env.JWT_SECRET, {
-      expiresIn: env.JWT_EXPIRES_IN
+      ...signOptions
     });
     return res.json({
       token,
